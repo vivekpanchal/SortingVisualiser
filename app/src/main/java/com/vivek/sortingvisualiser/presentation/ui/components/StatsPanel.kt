@@ -38,7 +38,7 @@ fun StatsPanel(
         ) {
             StatItem(label = "Comparisons", value = comparisons.toString())
             StatItem(label = "Swaps", value = swaps.toString())
-            StatItem(label = "Time", value = "${elapsedTimeMs}ms")
+            StatItem(label = "Animation time", value = "${elapsedTimeMs}ms")
         }
 
         Spacer(modifier = Modifier.height(4.dp))

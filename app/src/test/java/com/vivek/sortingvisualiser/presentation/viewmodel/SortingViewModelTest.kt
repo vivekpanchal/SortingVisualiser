@@ -1,11 +1,10 @@
 package com.vivek.sortingvisualiser.presentation.viewmodel
 
-import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.vivek.sortingvisualiser.domain.model.AlgorithmType
 import com.vivek.sortingvisualiser.presentation.model.SortingUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -13,22 +12,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SortingViewModelTest {
 
-    @get:Rule
-    val instantTaskExecutorRule = InstantTaskExecutorRule()
-
-    private val testDispatcher = UnconfinedTestDispatcher()
+    private val testDispatcher = StandardTestDispatcher()
+    private val scheduler = testDispatcher.scheduler
     private lateinit var viewModel: SortingViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        viewModel = SortingViewModel()
+        viewModel = SortingViewModel(scheduler.timeSource)
     }
 
     @After
@@ -74,13 +70,10 @@ class SortingViewModelTest {
 
     @Test
     fun `setAlgorithm does not change algorithm when running`() {
-        // Force isRunning = true by directly manipulating — tested indirectly:
-        // setAlgorithm has no effect during a sort; we test the guard logic via
-        // ensuring state change requires !isRunning.
+        startAndRunFor(1_000)
         viewModel.setAlgorithm(AlgorithmType.QUICK_SORT)
-        assertEquals(AlgorithmType.QUICK_SORT, viewModel.uiState.value.selectedAlgorithm)
-        viewModel.setAlgorithm(AlgorithmType.INSERTION_SORT)
-        assertEquals(AlgorithmType.INSERTION_SORT, viewModel.uiState.value.selectedAlgorithm)
+        assertTrue(state.isRunning)
+        assertEquals(AlgorithmType.BUBBLE_SORT, state.selectedAlgorithm)
     }
 
     @Test
@@ -184,21 +177,122 @@ class SortingViewModelTest {
     }
 
     @Test
-    fun `pauseResume toggles isPaused from false to true`() {
-        assertFalse(viewModel.uiState.value.isPaused)
+    fun `pauseResume toggles isPaused while running`() {
+        startAndRunFor(1_000)
         viewModel.pauseResume()
-        assertTrue(viewModel.uiState.value.isPaused)
+        assertTrue(state.isPaused)
+        viewModel.pauseResume()
+        assertFalse(state.isPaused)
     }
 
     @Test
-    fun `pauseResume toggles isPaused back to false`() {
+    fun `pauseResume does nothing when no sort is running`() {
         viewModel.pauseResume()
+        assertFalse(state.isPaused)
+    }
+
+    @Test
+    fun `sort runs to completion for every algorithm`() {
+        AlgorithmType.entries.forEach { algorithm ->
+            viewModel.shuffle()
+            viewModel.setAlgorithm(algorithm)
+            sortToCompletion()
+            assertTrue(state.isComplete)
+            assertFalse(state.isRunning)
+            assertEquals((1..state.arraySize).toList(), values())
+        }
+    }
+
+    @Test
+    fun `controls that change the array are ignored while running`() {
+        startAndRunFor(1_000)
+        val before = state
+        viewModel.setArraySize(50)
+        viewModel.shuffle()
+        assertEquals(before, state)
+    }
+
+    @Test
+    fun `no frame is shown while paused, and the sort finishes after resuming`() {
+        startAndRunFor(1_000)
         viewModel.pauseResume()
-        assertFalse(viewModel.uiState.value.isPaused)
+        val paused = state
+        scheduler.advanceTimeBy(10_000)
+        assertEquals(paused, state)
+        viewModel.pauseResume()
+        scheduler.advanceUntilIdle()
+        assertTrue(state.isComplete)
+    }
+
+    @Test
+    fun `elapsed time excludes time spent paused`() {
+        // Speed 5 shows one frame every 260 ms
+        startAndRunFor(1_100)
+        assertEquals(1_040L, state.elapsedTimeMs)
+        viewModel.pauseResume()
+        scheduler.advanceTimeBy(60_000)
+        viewModel.pauseResume()
+        scheduler.runCurrent()
+        assertEquals(1_300L, state.elapsedTimeMs)
+    }
+
+    @Test
+    fun `reset restores the array the sort started from`() {
+        val original = values()
+        sortToCompletion()
+        viewModel.reset()
+        assertEquals(original, values())
+        assertFalse(state.isComplete)
+        assertEquals(0, state.comparisons)
+    }
+
+    @Test
+    fun `reset stops a running sort`() {
+        val original = values()
+        startAndRunFor(5_000)
+        viewModel.reset()
+        scheduler.advanceUntilIdle()
+        assertFalse(state.isRunning)
+        assertEquals(original, values())
+    }
+
+    @Test
+    fun `switching algorithm after a sort restores the same array ready to sort`() {
+        val original = values()
+        sortToCompletion()
+        viewModel.setAlgorithm(AlgorithmType.QUICK_SORT)
+        assertEquals(AlgorithmType.QUICK_SORT, state.selectedAlgorithm)
+        assertFalse(state.isComplete)
+        assertEquals(0, state.comparisons)
+        assertEquals("", state.currentDescription)
+        assertEquals(original, values())
+        viewModel.startSort()
+        assertTrue(state.isRunning)
+    }
+
+    @Test
+    fun `setting the current array size keeps the array`() {
+        val original = values()
+        viewModel.setArraySize(state.arraySize)
+        assertEquals(original, values())
     }
 
     @Test
     fun `default arraySize equals SortingUiState DEFAULT_SIZE`() {
         assertEquals(SortingUiState.DEFAULT_SIZE, viewModel.uiState.value.arraySize)
+    }
+
+    private val state get() = viewModel.uiState.value
+
+    private fun values() = state.elements.map { it.value }
+
+    private fun startAndRunFor(millis: Long) {
+        viewModel.startSort()
+        scheduler.advanceTimeBy(millis)
+    }
+
+    private fun sortToCompletion() {
+        viewModel.startSort()
+        scheduler.advanceUntilIdle()
     }
 }

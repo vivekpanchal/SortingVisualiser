@@ -15,6 +15,7 @@ class BubbleSort : SortingAlgorithm {
         var swaps = 0
 
         for (i in 0 until n - 1) {
+            var swapped = false
             for (j in 0 until n - i - 1) {
                 comparisons++
                 emit(buildStep(arr, comparisons, swaps,
@@ -26,6 +27,7 @@ class BubbleSort : SortingAlgorithm {
 
                 if (arr[j] > arr[j + 1]) {
                     swaps++
+                    swapped = true
                     arr.swap(j, j + 1)
                     emit(buildStep(arr, comparisons, swaps,
                         comparing = emptySet(),
@@ -35,6 +37,7 @@ class BubbleSort : SortingAlgorithm {
                     ))
                 }
             }
+            if (!swapped) break
         }
 
         emit(SortingStep(

@@ -4,12 +4,6 @@ An Android application that animates five classic sorting algorithms in real tim
 
 ---
 
-## Screenshots
-
-> Run the app and explore — every algorithm produces its own distinct visual pattern.
-
----
-
 ## Features
 
 | Feature | Detail |
@@ -17,12 +11,14 @@ An Android application that animates five classic sorting algorithms in real tim
 | **5 algorithms** | Bubble, Selection, Insertion, Merge, Quick Sort |
 | **Live canvas animation** | Bars drawn each frame via `Canvas` composable |
 | **Colour-coded states** | Default · Comparing · Swapping · Sorted · Pivot |
-| **Speed control** | Slider from 10 ms/step to 500 ms/step |
+| **Speed control** | Slider from 460 ms/step down to 10 ms/step |
 | **Array size control** | 10 → 80 elements |
-| **Shuffle / Reset** | Regenerate a random permutation or reset to the same one |
+| **Shuffle / Reset** | Shuffle makes a new random array; Reset stops the sort and restores the array it started from |
+| **Compare algorithms** | Switching algorithm after a sort restores the same array, so each one gets the same input |
 | **Pause / Resume** | Suspend mid-sort and continue from the same point |
-| **Live statistics** | Comparison count, swap count, elapsed time |
+| **Live statistics** | Comparison count, swap count, animation time (excluding pauses) |
 | **Algorithm info** | Time & space complexity shown for the selected algorithm |
+| **Landscape** | Chart and controls sit side by side; the controls scroll |
 | **Dark mode** | Follows system theme via Material 3 dynamic colour |
 
 ---
@@ -126,7 +122,9 @@ Each `SortingStep` is a **pure value** — an immutable snapshot of the array at
 | Immutable `SortingStep` & `ArrayElement` | Compose state comparison works correctly; no shared mutable state between coroutine and UI thread |
 | `Canvas` composable for drawing | Full pixel-level control; no custom View subclassing; runs in the Compose rendering pipeline |
 | No DI framework | Keeps the project self-contained; the ViewModel creates algorithm instances itself — easy to swap in tests by directly instantiating the class under test |
-| Pause via `while (isPaused) delay(50)` | Cooperative suspension inside the collector; pausing does not cancel the underlying flow |
+| Pause via `uiState.first { !it.isPaused }` | Suspends the collector without polling; the underlying flow is not cancelled |
+| Every frame holds exactly the input values | Insertion Sort moves values by adjacent swaps and Merge Sort inserts in place, so no bar vanishes or shows twice |
+| `TimeSource` passed to the ViewModel | Tests use the coroutine scheduler's virtual clock, so timing is exact and instant |
 
 ---
 
@@ -140,12 +138,16 @@ Each `SortingStep` is a **pure value** — an immutable snapshot of the array at
 | Merge Sort | O(n log n) | O(n log n) | O(n log n) | O(n) |
 | Quick Sort | O(n log n) | O(n log n) | O(n²) | O(log n) |
 
+The table describes the textbook algorithms. To keep the whole array visible, Merge Sort's animation shifts values in place instead of using its O(n) buffer; the comparisons are the same.
+
+**Swaps** counts the times a value moved ahead of others: an exchange of two elements or, in Merge Sort, a value from the right half inserted in front of the rest of the left half. **Animation time** depends mostly on the speed slider, so compare algorithms by comparisons and swaps instead.
+
 Each algorithm emits coloured visual states:
 
 - **Orange** — two elements being compared
-- **Red** — elements being swapped / shifted
+- **Red** — elements that just moved
 - **Purple** — the current pivot (Quick Sort only)
-- **Green** — element confirmed in its final sorted position
+- **Green** — element in its final position. Insertion Sort has none until it finishes, and Merge Sort none until its last merge
 - **Blue** — untouched element
 
 ---
@@ -181,29 +183,23 @@ formula: delayMs = 510 - (speed × 50), floored at 10 ms
 
 ## Testing
 
-The project follows **TDD** — tests were written to specify algorithm behaviour before implementation was complete.
+### Unit Tests (`src/test`) — 105 cases
 
-### Unit Tests (`src/test`)
+| Test class | Cases | Coverage |
+|---|---|---|
+| `SortingAlgorithmContractTest` | 20 | 4 rules × 5 algorithms, over fixed and random arrays: ends sorted, every frame holds the input values, green means final, no swaps on sorted input |
+| `BubbleSortTest` | 12 | Correctness, states, edge cases, early exit |
+| `SelectionSortTest` | 8 | Correctness, states, edge cases |
+| `InsertionSortTest` | 10 | Correctness, edge cases, exact counts |
+| `MergeSortTest` | 11 | Correctness, edge cases, highlighted bars match the caption, swap count |
+| `QuickSortTest` | 9 | Correctness, pivot state, edge cases |
+| `SortingViewModelTest` | 35 | Full sorts, pause, reset, timer, algorithm switching, guards while running |
 
-| Test class | Coverage |
-|---|---|
-| `BubbleSortTest` | 11 cases — correctness, state emission, immutability, edge cases |
-| `SelectionSortTest` | 8 cases — correctness, state emission, duplicates, single element |
-| `InsertionSortTest` | 8 cases — correctness, already-sorted optimisation, edge cases |
-| `MergeSortTest` | 9 cases — correctness, COMPARING state, two-element, duplicates |
-| `QuickSortTest` | 9 cases — correctness, PIVOT state, worst-case input, duplicates |
-| `SortingViewModelTest` | 22 cases — initial state, all state mutations, guard conditions |
-
-All algorithm tests use `kotlinx-coroutines-test` `runTest` + `flow.toList()` to collect the full step sequence without real delays.
+Algorithm tests collect the whole flow with `toList()`; ViewModel tests run on a virtual clock, so none of them wait for real delays.
 
 ### Instrumented Tests (`src/androidTest`)
 
-`SortingScreenTest` — 12 Compose UI tests covering:
-- Top bar visibility
-- Default chip selection
-- All algorithm chips visible and clickable
-- All control buttons present and enabled/disabled correctly
-- Legend and stats labels visible
+`SortingScreenTest` has Compose UI tests for the algorithm chips, buttons, size slider, legend, stats and the chart's screen reader description.
 
 ### Run Tests
 
@@ -252,7 +248,7 @@ SortingVisualiser/
 │       │   │           ├── components/ (5 files)
 │       │   │           └── screen/     (1 file)
 │       │   └── res/values/
-│       ├── test/                       (6 unit test files)
+│       ├── test/                       (7 unit test files)
 │       └── androidTest/                (2 instrumented test files)
 ├── build.gradle
 └── settings.gradle

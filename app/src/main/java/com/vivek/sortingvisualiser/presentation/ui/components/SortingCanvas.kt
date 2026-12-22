@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.vivek.sortingvisualiser.domain.model.ArrayElement
 import com.vivek.sortingvisualiser.domain.model.ElementState
@@ -22,7 +24,14 @@ fun SortingCanvas(
     elements: List<ArrayElement>,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
+    val isSorted = elements.all { it.state == ElementState.SORTED }
+    val description = "Bar chart of ${elements.size} values, " + if (isSorted) "sorted" else "not sorted yet"
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { contentDescription = description }
+    ) {
         if (elements.isEmpty()) return@Canvas
 
         val canvasWidth = size.width

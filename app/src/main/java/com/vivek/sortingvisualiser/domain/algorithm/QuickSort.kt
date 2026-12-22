@@ -63,14 +63,19 @@ class QuickSort : SortingAlgorithm {
                 }
             }
 
-            swaps++
-            val tmp = arr[i + 1]; arr[i + 1] = arr[high]; arr[high] = tmp
-            sortedIndices.add(i + 1)
+            val pivotTarget = i + 1
+            val pivotMoves = pivotTarget != high
+            if (pivotMoves) {
+                swaps++
+                arr[high] = arr[pivotTarget]
+                arr[pivotTarget] = pivot
+            }
+            sortedIndices.add(pivotTarget)
             snapshot(
-                swapping = setOf(i + 1, high),
-                description = "Placed pivot [$pivot] at final position ${i + 1}"
+                swapping = if (pivotMoves) setOf(pivotTarget, high) else emptySet(),
+                description = "Placed pivot [$pivot] at final position $pivotTarget"
             )
-            return i + 1
+            return pivotTarget
         }
 
         suspend fun quickSort(low: Int, high: Int) {

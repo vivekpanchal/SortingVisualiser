@@ -78,4 +78,10 @@ class BubbleSortTest {
         sut.sort(input).toList()
         assertTrue(input.contentEquals(original))
     }
+
+    @Test
+    fun `stops after one pass over sorted input`() = runTest {
+        val steps = sut.sort(IntArray(10) { it }).toList()
+        assertEquals(9, steps.last().comparisons)
+    }
 }
