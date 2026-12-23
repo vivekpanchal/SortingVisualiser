@@ -12,7 +12,8 @@ class MergeSort : SortingAlgorithm {
         val arr = array.copyOf()
         var comparisons = 0
         var swaps = 0
-        val sortedIndices = mutableSetOf<Int>()
+        // Only the last merge puts elements in their final position; everything before this index is done
+        var sortedUntil = 0
 
         suspend fun snapshot(
             comparing: Set<Int> = emptySet(),
@@ -24,7 +25,7 @@ class MergeSort : SortingAlgorithm {
                     ArrayElement(v, when {
                         idx in swapping -> ElementState.SWAPPING
                         idx in comparing -> ElementState.COMPARING
-                        idx in sortedIndices -> ElementState.SORTED
+                        idx < sortedUntil -> ElementState.SORTED
                         else -> ElementState.DEFAULT
                     })
                 },
@@ -34,37 +35,42 @@ class MergeSort : SortingAlgorithm {
             ))
         }
 
+        /**
+         * Merges [left..mid] and [mid+1..right]. A textbook merge writes into a buffer; here a value
+         * taken from the right half is inserted in front of the remaining left half instead, so
+         * every frame still shows the whole array. Comparisons and result are the same.
+         */
         suspend fun merge(left: Int, mid: Int, right: Int) {
-            val leftSlice = arr.copyOfRange(left, mid + 1)
-            val rightSlice = arr.copyOfRange(mid + 1, right + 1)
-            var i = 0; var j = 0; var k = left
+            val isFinalMerge = left == 0 && right == arr.lastIndex
+            var leftHead = left
+            var rightHead = mid + 1
 
-            while (i < leftSlice.size && j < rightSlice.size) {
+            while (leftHead < rightHead && rightHead <= right) {
                 comparisons++
                 snapshot(
-                    comparing = setOf(left + i, mid + 1 + j),
-                    description = "Merging: [${leftSlice[i]}] vs [${rightSlice[j]}]"
+                    comparing = setOf(leftHead, rightHead),
+                    description = "Merging: [${arr[leftHead]}] vs [${arr[rightHead]}]"
                 )
-                if (leftSlice[i] <= rightSlice[j]) {
-                    arr[k] = leftSlice[i]; i++
-                } else {
-                    arr[k] = rightSlice[j]; j++
+                if (arr[leftHead] > arr[rightHead]) {
+                    val value = arr[rightHead]
+                    arr.copyInto(arr, leftHead + 1, leftHead, rightHead)
+                    arr[leftHead] = value
+                    swaps++
+                    rightHead++
+                    snapshot(
+                        swapping = setOf(leftHead),
+                        description = "Moved [$value] to position $leftHead"
+                    )
                 }
-                swaps++
-                k++
+                leftHead++
+                if (isFinalMerge) sortedUntil = leftHead
             }
-            while (i < leftSlice.size) { arr[k++] = leftSlice[i++]; swaps++ }
-            while (j < rightSlice.size) { arr[k++] = rightSlice[j++]; swaps++ }
 
-            for (idx in left..right) sortedIndices.add(idx)
             snapshot(description = "Merged subarray [$left..$right]")
         }
 
         suspend fun mergeSort(left: Int, right: Int) {
-            if (left >= right) {
-                sortedIndices.add(left)
-                return
-            }
+            if (left >= right) return
             val mid = (left + right) / 2
             mergeSort(left, mid)
             mergeSort(mid + 1, right)

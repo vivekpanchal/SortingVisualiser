@@ -9,26 +9,35 @@ import com.vivek.sortingvisualiser.domain.algorithm.QuickSort
 import com.vivek.sortingvisualiser.domain.algorithm.SelectionSort
 import com.vivek.sortingvisualiser.domain.algorithm.SortingAlgorithm
 import com.vivek.sortingvisualiser.domain.model.AlgorithmType
+import com.vivek.sortingvisualiser.domain.model.ArrayElement
 import com.vivek.sortingvisualiser.presentation.model.SortingUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
-class SortingViewModel : ViewModel() {
+class SortingViewModel(
+    private val timeSource: TimeSource = TimeSource.Monotonic
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SortingUiState())
     val uiState: StateFlow<SortingUiState> = _uiState.asStateFlow()
 
     private var sortingJob: Job? = null
-    private var startTime: Long = 0L
+
+    /** The array as it was before sorting, so Reset and switching algorithm can bring it back. */
+    private var unsortedElements = _uiState.value.elements
 
     fun setAlgorithm(algorithm: AlgorithmType) {
-        if (_uiState.value.isRunning) return
+        val state = _uiState.value
+        if (state.isRunning || algorithm == state.selectedAlgorithm) return
+        if (state.isComplete) showUnsorted(unsortedElements)
         _uiState.update { it.copy(selectedAlgorithm = algorithm) }
     }
 
@@ -37,96 +46,71 @@ class SortingViewModel : ViewModel() {
     }
 
     fun setArraySize(size: Int) {
-        if (_uiState.value.isRunning) return
-        _uiState.update {
-            it.copy(
-                arraySize = size,
-                elements = SortingUiState.generateElements(size),
-                comparisons = 0,
-                swaps = 0,
-                elapsedTimeMs = 0L,
-                isComplete = false,
-                currentDescription = ""
-            )
-        }
+        val state = _uiState.value
+        if (state.isRunning || size == state.arraySize) return
+        showUnsorted(SortingUiState.generateElements(size))
     }
 
+    /** Replaces the array with a new random one of the same size. */
     fun shuffle() {
         if (_uiState.value.isRunning) return
+        showUnsorted(SortingUiState.generateElements(_uiState.value.arraySize))
+    }
+
+    /** Stops any sort and restores the array it started from. */
+    fun reset() {
         sortingJob?.cancel()
-        val size = _uiState.value.arraySize
-        _uiState.update {
-            it.copy(
-                elements = SortingUiState.generateElements(size),
-                comparisons = 0,
-                swaps = 0,
-                elapsedTimeMs = 0L,
-                isComplete = false,
-                isRunning = false,
-                isPaused = false,
-                currentDescription = ""
-            )
-        }
+        showUnsorted(unsortedElements)
     }
 
     fun startSort() {
-        if (_uiState.value.isRunning || _uiState.value.isComplete) return
+        val initial = _uiState.value
+        if (initial.isRunning || initial.isComplete) return
 
-        val algorithm = createAlgorithm(_uiState.value.selectedAlgorithm)
-        val inputArray = _uiState.value.elements.map { it.value }.toIntArray()
-
+        val algorithm = createAlgorithm(initial.selectedAlgorithm)
+        val input = initial.elements.map { it.value }.toIntArray()
         _uiState.update { it.copy(isRunning = true, isPaused = false) }
-        startTime = System.currentTimeMillis()
 
         sortingJob = viewModelScope.launch {
-            algorithm.sort(inputArray).collect { step ->
-                while (_uiState.value.isPaused && isActive) {
-                    delay(50)
-                }
-                if (!isActive) return@collect
+            var elapsed = Duration.ZERO
+            algorithm.sort(input).collect { step ->
+                val frameStart = timeSource.markNow()
+                delay(speedToDelayMs(_uiState.value.speed))
+                elapsed += frameStart.elapsedNow()
 
-                val delayMs = speedToDelayMs(_uiState.value.speed)
-                delay(delayMs)
+                // Wait after the delay, so a pause pressed during it still holds back this frame
+                _uiState.first { !it.isPaused }
 
                 _uiState.update {
                     it.copy(
                         elements = step.elements,
                         comparisons = step.comparisons,
                         swaps = step.swaps,
-                        elapsedTimeMs = System.currentTimeMillis() - startTime,
+                        elapsedTimeMs = elapsed.inWholeMilliseconds,
                         currentDescription = step.description,
-                        isComplete = step.isComplete
+                        isComplete = step.isComplete,
+                        isRunning = !step.isComplete
                     )
                 }
             }
-            _uiState.update { it.copy(isRunning = false) }
         }
     }
 
     fun pauseResume() {
+        if (!_uiState.value.isRunning) return
         _uiState.update { it.copy(isPaused = !it.isPaused) }
     }
 
-    fun reset() {
-        sortingJob?.cancel()
-        val size = _uiState.value.arraySize
+    private fun showUnsorted(elements: List<ArrayElement>) {
+        unsortedElements = elements
         _uiState.update {
-            it.copy(
-                elements = SortingUiState.generateElements(size),
-                isRunning = false,
-                isPaused = false,
-                isComplete = false,
-                comparisons = 0,
-                swaps = 0,
-                elapsedTimeMs = 0L,
-                currentDescription = ""
+            SortingUiState(
+                elements = elements,
+                arraySize = elements.size,
+                selectedAlgorithm = it.selectedAlgorithm,
+                speed = it.speed
             )
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        sortingJob?.cancel()
     }
 
     private fun createAlgorithm(type: AlgorithmType): SortingAlgorithm = when (type) {
@@ -137,7 +121,7 @@ class SortingViewModel : ViewModel() {
         AlgorithmType.QUICK_SORT -> QuickSort()
     }
 
-    // Speed 1 = 500ms delay (slowest), Speed 10 = 10ms delay (fastest)
+    // Speed 1 = 460ms delay (slowest), Speed 10 = 10ms delay (fastest)
     private fun speedToDelayMs(speed: Float): Long =
-        (510L - (speed.toLong() * 50L)).coerceAtLeast(10L)
+        (510f - speed * 50f).toLong().coerceAtLeast(10L)
 }

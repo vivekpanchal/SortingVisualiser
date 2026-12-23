@@ -66,4 +66,21 @@ class MergeSortTest {
         sut.sort(input).toList()
         assertTrue(input.contentEquals(original))
     }
+
+    @Test
+    fun `highlights the two values named in the caption`() = runTest {
+        val comparing = sut.sort(intArrayOf(3, 4, 1, 2)).toList()
+            .filter { step -> step.elements.any { it.state == ElementState.COMPARING } }
+        assertTrue(comparing.isNotEmpty())
+        comparing.forEach { step ->
+            val (a, b) = step.elements.filter { it.state == ElementState.COMPARING }.map { it.value }
+            assertEquals("Merging: [$a] vs [$b]", step.description)
+        }
+    }
+
+    @Test
+    fun `counts a swap only when a value moves ahead of others`() = runTest {
+        assertEquals(1, sut.sort(intArrayOf(2, 1)).toList().last().swaps)
+        assertEquals(0, sut.sort(intArrayOf(1, 2)).toList().last().swaps)
+    }
 }

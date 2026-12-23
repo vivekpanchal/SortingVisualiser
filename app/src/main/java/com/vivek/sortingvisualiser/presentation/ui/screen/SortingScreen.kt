@@ -1,10 +1,15 @@
 package com.vivek.sortingvisualiser.presentation.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -21,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vivek.sortingvisualiser.domain.model.AlgorithmType
 import com.vivek.sortingvisualiser.domain.model.ArrayElement
 import com.vivek.sortingvisualiser.domain.model.ElementState
+import com.vivek.sortingvisualiser.presentation.model.SortingUiState
 import com.vivek.sortingvisualiser.presentation.ui.components.AlgorithmSelector
 import com.vivek.sortingvisualiser.presentation.ui.components.ControlPanel
 import com.vivek.sortingvisualiser.presentation.ui.components.Legend
@@ -47,55 +53,94 @@ fun SortingScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(vertical = 8.dp)
         ) {
-            AlgorithmSelector(
-                selectedAlgorithm = uiState.selectedAlgorithm,
-                enabled = !uiState.isRunning,
-                onAlgorithmSelected = viewModel::setAlgorithm,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            SortingCanvas(
-                elements = uiState.elements,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-            )
-
-            Legend()
-
-            StatsPanel(
-                comparisons = uiState.comparisons,
-                swaps = uiState.swaps,
-                elapsedTimeMs = uiState.elapsedTimeMs,
-                algorithm = uiState.selectedAlgorithm,
-                currentDescription = uiState.currentDescription,
-                isComplete = uiState.isComplete
-            )
-
-            ControlPanel(
-                isRunning = uiState.isRunning,
-                isPaused = uiState.isPaused,
-                isComplete = uiState.isComplete,
-                arraySize = uiState.arraySize,
-                speed = uiState.speed,
-                onStart = viewModel::startSort,
-                onPauseResume = viewModel::pauseResume,
-                onReset = viewModel::reset,
-                onShuffle = viewModel::shuffle,
-                onArraySizeChange = viewModel::setArraySize,
-                onSpeedChange = viewModel::setSpeed,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            if (maxWidth > maxHeight) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Chart(uiState, modifier = Modifier.weight(1f).fillMaxHeight())
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Selector(uiState, viewModel)
+                        Stats(uiState)
+                        Controls(uiState, viewModel)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Selector(uiState, viewModel)
+                    Chart(uiState, modifier = Modifier.weight(1f))
+                    Stats(uiState)
+                    Controls(uiState, viewModel)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun Selector(uiState: SortingUiState, viewModel: SortingViewModel) {
+    AlgorithmSelector(
+        selectedAlgorithm = uiState.selectedAlgorithm,
+        enabled = !uiState.isRunning,
+        onAlgorithmSelected = viewModel::setAlgorithm,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun Chart(uiState: SortingUiState, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SortingCanvas(
+            elements = uiState.elements,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+        )
+        Legend()
+    }
+}
+
+@Composable
+private fun Stats(uiState: SortingUiState) {
+    StatsPanel(
+        comparisons = uiState.comparisons,
+        swaps = uiState.swaps,
+        elapsedTimeMs = uiState.elapsedTimeMs,
+        algorithm = uiState.selectedAlgorithm,
+        currentDescription = uiState.currentDescription,
+        isComplete = uiState.isComplete
+    )
+}
+
+@Composable
+private fun Controls(uiState: SortingUiState, viewModel: SortingViewModel) {
+    ControlPanel(
+        isRunning = uiState.isRunning,
+        isPaused = uiState.isPaused,
+        isComplete = uiState.isComplete,
+        arraySize = uiState.arraySize,
+        speed = uiState.speed,
+        onStart = viewModel::startSort,
+        onPauseResume = viewModel::pauseResume,
+        onReset = viewModel::reset,
+        onShuffle = viewModel::shuffle,
+        onArraySizeChange = viewModel::setArraySize,
+        onSpeedChange = viewModel::setSpeed,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

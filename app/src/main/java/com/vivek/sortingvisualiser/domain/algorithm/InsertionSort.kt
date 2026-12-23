@@ -15,37 +15,27 @@ class InsertionSort : SortingAlgorithm {
         var swaps = 0
 
         for (i in 1 until n) {
-            val key = arr[i]
-            var j = i - 1
-
-            emit(buildStep(arr, comparisons, swaps,
-                keyIndex = i,
-                activeIndex = j,
-                sortedUntil = i,
-                description = "Inserting element [$key]"
-            ))
-
-            while (j >= 0 && arr[j] > key) {
+            // Move the new element left by adjacent swaps, so no value is ever hidden mid-insertion
+            var j = i
+            while (j > 0) {
                 comparisons++
-                arr[j + 1] = arr[j]
+                emit(buildStep(arr, comparisons, swaps,
+                    active = setOf(j - 1, j),
+                    activeState = ElementState.COMPARING,
+                    description = "Inserting [${arr[j]}]: comparing with [${arr[j - 1]}]"
+                ))
+                if (arr[j - 1] <= arr[j]) break
+
+                val key = arr[j]
+                arr[j] = arr[j - 1]
+                arr[j - 1] = key
                 swaps++
                 emit(buildStep(arr, comparisons, swaps,
-                    keyIndex = j + 1,
-                    activeIndex = j,
-                    sortedUntil = i,
-                    description = "Shifting [${arr[j]}] right"
+                    active = setOf(j - 1, j),
+                    activeState = ElementState.SWAPPING,
+                    description = "Moving [$key] left past [${arr[j]}]"
                 ))
                 j--
-            }
-            arr[j + 1] = key
-
-            if (j + 1 != i) {
-                emit(buildStep(arr, comparisons, swaps,
-                    keyIndex = j + 1,
-                    activeIndex = -1,
-                    sortedUntil = i + 1,
-                    description = "Placed [$key] at position ${j + 1}"
-                ))
             }
         }
 
@@ -58,26 +48,20 @@ class InsertionSort : SortingAlgorithm {
         ))
     }
 
+    // Nothing is marked SORTED before the end: a later insertion can still shift any element
     private fun buildStep(
         arr: IntArray,
         comparisons: Int,
         swaps: Int,
-        keyIndex: Int,
-        activeIndex: Int,
-        sortedUntil: Int,
+        active: Set<Int>,
+        activeState: ElementState,
         description: String
-    ): SortingStep {
-        val elements = arr.mapIndexed { index, value ->
-            ArrayElement(
-                value = value,
-                state = when {
-                    index == keyIndex -> ElementState.SWAPPING
-                    index == activeIndex -> ElementState.COMPARING
-                    index < sortedUntil -> ElementState.SORTED
-                    else -> ElementState.DEFAULT
-                }
-            )
-        }
-        return SortingStep(elements, comparisons, swaps, description)
-    }
+    ) = SortingStep(
+        elements = arr.mapIndexed { index, value ->
+            ArrayElement(value, if (index in active) activeState else ElementState.DEFAULT)
+        },
+        comparisons = comparisons,
+        swaps = swaps,
+        description = description
+    )
 }

@@ -60,4 +60,18 @@ class InsertionSortTest {
         sut.sort(input).toList()
         assertTrue(input.contentEquals(original))
     }
+
+    @Test
+    fun `counts one comparison per element for sorted input`() = runTest {
+        val steps = sut.sort(IntArray(10) { it }).toList()
+        assertEquals(9, steps.last().comparisons)
+    }
+
+    @Test
+    fun `counts the comparison that ends an insertion`() = runTest {
+        // 2 vs 3, then 1 vs 3 and 1 vs 2, then 4 vs 3
+        val steps = sut.sort(intArrayOf(2, 3, 1, 4)).toList()
+        assertEquals(4, steps.last().comparisons)
+        assertEquals(2, steps.last().swaps)
+    }
 }
